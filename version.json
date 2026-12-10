@@ -1,12 +1,12 @@
 {
-  "version": "1.62.0",
-  "date": "2026-11-17",
-  "title": "Guided tour, responsive design, smoother dial & update alerts",
+  "version": "1.71.0",
+  "date": "2026-12-10",
+  "title": "Visual upgrade",
   "notes": [
-    "New \"How to use\" guide for a brief overview of the tool and how to use it",
-    "Wider break time inputs with a clearer clock icon",
-    "Navbar redesigned for phones",
-    "You'll now be notified here whenever Schedulable gets an update",
+    "Themes are now in schedulable, and you can select your own themes to your taste <3",
+    "It now has an icon",
+    "UI have been upgraded to fit better on other devices, but the main usage still is on your work station",
+    "Notifications are a bit better",
     "Leave me a feedback for future improvements for you"
   ]
 }

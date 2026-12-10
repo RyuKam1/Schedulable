@@ -1,9 +1,9 @@
 // Counts 👍 / 👎 reactions per Schedulable release.
 //   POST /api/update-feedback  { version, vote: "up" | "down", previous?: "up" | "down" }
-//   GET  /api/update-feedback               -> counts for every version
-//   GET  /api/update-feedback?version=1.6.0 -> counts for one version
-// Storage: Upstash Redis (Vercel Marketplace). Needs KV_REST_API_URL + KV_REST_API_TOKEN
-// (or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) in the project's env vars.
+//   GET  /api/update-feedback  (admin only: requires Authorization: Bearer <SCHEDULABLE_ADMIN_TOKEN>)
+// Storage: Upstash Redis (Vercel Marketplace).
+
+const crypto = require("crypto");
 
 const REDIS_URL =
   process.env.SCHEDULABLE_KV_REST_API_URL ||
@@ -11,6 +11,7 @@ const REDIS_URL =
 const REDIS_TOKEN =
   process.env.SCHEDULABLE_KV_REST_API_TOKEN ||
   process.env.SCHEDULABLE_UPSTASH_REDIS_REST_TOKEN;
+const ADMIN_TOKEN = process.env.SCHEDULABLE_ADMIN_TOKEN || "";
 
 const VERSION_RE = /^[\w.\-]{1,32}$/;
 const VOTES = ["up", "down"];
@@ -34,29 +35,65 @@ function toCounts(flatHash) {
   const counts = { up: 0, down: 0 };
   const arr = Array.isArray(flatHash) ? flatHash : [];
   for (let i = 0; i < arr.length; i += 2) {
-    if (VOTES.includes(arr[i]))
+    if (VOTES.includes(arr[i])) {
       counts[arr[i]] = Math.max(0, Number(arr[i + 1]) || 0);
+    }
   }
   return counts;
 }
 
+function isAuthorizedAdmin(req) {
+  if (!ADMIN_TOKEN) return false;
+  const auth = String((req.headers && req.headers.authorization) || "");
+  const prefix = "Bearer ";
+  if (!auth.startsWith(prefix)) return false;
+  const supplied = Buffer.from(auth.slice(prefix.length));
+  const expected = Buffer.from(ADMIN_TOKEN);
+  if (supplied.length !== expected.length) return false;
+  return crypto.timingSafeEqual(supplied, expected);
+}
+
+function isSameSiteOrigin(req) {
+  const origin = req.headers && req.headers.origin;
+  if (!origin) return true;
+  const host = req.headers && req.headers.host;
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch (e) {
+    return false;
+  }
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
 
   if (!REDIS_URL || !REDIS_TOKEN) {
-    return res
-      .status(503)
-      .json({ ok: false, error: "Feedback storage not configured" });
+    return res.status(503).json({ ok: false });
   }
 
   try {
     if (req.method === "POST") {
+      if (!isSameSiteOrigin(req)) {
+        return res.status(403).json({ ok: false });
+      }
       let body = req.body;
-      if (typeof body === "string") body = JSON.parse(body || "{}");
+      if (typeof body === "string") {
+        if (body.length > 512) return res.status(413).json({ ok: false });
+        try {
+          body = JSON.parse(body || "{}");
+        } catch (e) {
+          return res.status(400).json({ ok: false });
+        }
+      }
       const { version, vote, previous } = body || {};
 
       if (!VERSION_RE.test(String(version || "")) || !VOTES.includes(vote)) {
-        return res.status(400).json({ ok: false, error: "Invalid vote" });
+        return res.status(400).json({ ok: false });
+      }
+      if (previous !== undefined && previous !== null && !VOTES.includes(previous)) {
+        return res.status(400).json({ ok: false });
       }
       if (previous === vote) return res.status(200).json({ ok: true });
 
@@ -72,10 +109,13 @@ module.exports = async (req, res) => {
     }
 
     if (req.method === "GET") {
+      if (!isAuthorizedAdmin(req)) {
+        return res.status(404).end();
+      }
       const one = req.query && req.query.version;
       if (one) {
         if (!VERSION_RE.test(String(one))) {
-          return res.status(400).json({ ok: false, error: "Invalid version" });
+          return res.status(400).json({ ok: false });
         }
         const [{ result }] = await redis([["HGETALL", keyFor(one)]]);
         return res
@@ -95,9 +135,9 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, results });
     }
 
-    res.setHeader("Allow", "GET, POST");
-    return res.status(405).json({ ok: false, error: "Method not allowed" });
+    res.setHeader("Allow", "POST");
+    return res.status(405).end();
   } catch (err) {
-    return res.status(500).json({ ok: false, error: "Feedback storage error" });
+    return res.status(500).json({ ok: false });
   }
 };
