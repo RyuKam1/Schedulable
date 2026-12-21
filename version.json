@@ -1,12 +1,9 @@
 {
-  "version": "1.71.0",
-  "date": "2026-12-10",
-  "title": "Visual upgrade",
+  "version": "1.72.0",
+  "date": "2026-12-21",
+  "title": "Small update",
   "notes": [
-    "Themes are now in schedulable, and you can select your own themes to your taste <3",
-    "It now has an icon",
-    "UI have been upgraded to fit better on other devices, but the main usage still is on your work station",
-    "Notifications are a bit better",
+    "Tweaked the title so it doesnt flash in annoying way anymore",
     "Leave me a feedback for future improvements for you"
   ]
 }

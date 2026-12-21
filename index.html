@@ -6063,7 +6063,6 @@
 
           evaluateBreakAlerts(nowDate) {
             const sec = nowDate.getSeconds();
-            const flashAlt = sec % 2 === 1;
             const curExactMin = this.getNormalizedNowMin() + sec / 60;
             const startShift = this.startMinTotal;
             const endShift = this.endMinTotal;
@@ -6071,6 +6070,10 @@
               this.clockMode === "12h"
                 ? this.currentTime12Str
                 : this.currentTimeStr;
+            const setAlertTab = (status, badgeColor, icon) => {
+              document.title = `${status}: ${liveTimeDisplay}`;
+              window.updateFavicon?.(badgeColor, sec % 2 ? "⏰" : icon);
+            };
 
             const normalizedBreaks = [...this.breaks]
               .map((b) => {
@@ -6151,10 +6154,7 @@
                 const remStr = this.formatCountdownSeconds(remSec);
                 this.activeBreakNow = true;
                 this.hudStatusText = `On break, ${remStr} left`;
-                document.title = flashAlt
-                  ? `☕ On break · ${remStr} left`
-                  : `${activeBrk.label} | Schedulable`;
-                if (window.updateFavicon) window.updateFavicon("#10b981", "☕");
+                setAlertTab("On break", "#10b981", "☕");
 
                 const key = `active-${this.shiftType}-${activeBrk.id}-${activeBrk.normStart}`;
                 if (this.lastAlertedKey !== key) {
@@ -6200,10 +6200,7 @@
                 const remStr = this.formatCountdownSeconds(remSec);
                 this.activeBreakNow = true;
                 this.hudStatusText = `On overtime break, ${remStr} left`;
-                document.title = flashAlt
-                  ? `☕ OT break · ${remStr} left`
-                  : `${activeOtBrk.label} | Schedulable`;
-                if (window.updateFavicon) window.updateFavicon("#a855f7", "☕");
+                setAlertTab("Overtime break", "#a855f7", "☕");
 
                 const key = `active-ot-${activeOtBrk.id}-${activeOtBrk.normStart}`;
                 if (this.lastAlertedKey !== key) {
@@ -6255,11 +6252,7 @@
                   const cdStr = this.formatCountdownSeconds(secsUntil);
                   const isOneMin = minsUntil <= 1;
                   this.hudStatusText = `${nextBrk.label}: ${cdStr}`;
-                  document.title = flashAlt
-                    ? `🔔 ${nextBrk.label} in ${cdStr}`
-                    : `⏰ Break at ${this.formatDisplayTime(nextBrk.normStart)} | Schedulable`;
-                  if (window.updateFavicon)
-                    window.updateFavicon("#f59e0b", "🔔");
+                  setAlertTab("Break soon", "#f59e0b", "🔔");
 
                   const key = `${isOneMin ? "warn1m" : "warn"}-${this.shiftType}-${nextBrk.id}-${nextBrk.normStart}`;
                   if (this.lastAlertedKey !== key) {
@@ -6310,8 +6303,7 @@
                 );
                 const cdStr = this.formatCountdownSeconds(secsUntil);
                 this.hudStatusText = `${nextOtBrkDuringShift.label}: ${cdStr}`;
-                document.title = `${nextOtBrkDuringShift.label} in ${cdStr} | Schedulable`;
-                if (window.updateFavicon) window.updateFavicon("#a855f7", "🔔");
+                setAlertTab("Overtime break soon", "#a855f7", "🔔");
 
                 const key = `warn-ot-${nextOtBrkDuringShift.id}-${nextOtBrkDuringShift.normStart}`;
                 if (this.lastAlertedKey !== key) {
@@ -6351,10 +6343,11 @@
                 this.hudStatusText = otFollowsImmediately
                   ? `Overtime in ${cdStr}`
                   : `Shift ends in ${cdStr}`;
-                document.title = flashAlt
-                  ? `🏁 ${otFollowsImmediately ? "Overtime" : "Shift ends"} in ${cdStr}`
-                  : `⏰ Ends at ${this.formatDisplayTime(endShift)} | Schedulable`;
-                if (window.updateFavicon) window.updateFavicon("#f59e0b", "🏁");
+                setAlertTab(
+                  otFollowsImmediately ? "Overtime soon" : "Shift ending",
+                  "#f59e0b",
+                  "🏁",
+                );
 
                 const key = `warn-shift-end-${endShift}-${otFollowsImmediately ? "ot" : "end"}`;
                 if (this.lastAlertedKey !== key) {
@@ -6411,11 +6404,7 @@
                   const cdStr = this.formatCountdownSeconds(secsUntil);
                   const isOneMin = minsUntil <= 1;
                   this.hudStatusText = `${nextOtBrk.label}: ${cdStr}`;
-                  document.title = flashAlt
-                    ? `🔔 ${nextOtBrk.label} in ${cdStr}`
-                    : `⏰ OT break at ${this.formatDisplayTime(nextOtBrk.normStart)} | Schedulable`;
-                  if (window.updateFavicon)
-                    window.updateFavicon("#a855f7", "🔔");
+                  setAlertTab("Overtime break soon", "#a855f7", "🔔");
 
                   const key = `${isOneMin ? "warn1m" : "warn"}-ot-${nextOtBrk.id}-${nextOtBrk.normStart}`;
                   if (this.lastAlertedKey !== key) {
@@ -6461,10 +6450,7 @@
               if (minsToOtEnd <= 5) {
                 const cdStr = this.formatCountdownSeconds(secsToOtEnd);
                 this.hudStatusText = `Overtime ends in ${cdStr}`;
-                document.title = flashAlt
-                  ? `🏁 Overtime ends in ${cdStr}`
-                  : `⏰ Ends at ${this.formatDisplayTime(rOt.end)} | Schedulable`;
-                if (window.updateFavicon) window.updateFavicon("#3b82f6", "🏁");
+                setAlertTab("Overtime ending", "#3b82f6", "🏁");
 
                 const key = `warn-ot-end-${rOt.end}`;
                 if (this.lastAlertedKey !== key) {
@@ -6522,10 +6508,7 @@
               );
               const cdStr = this.formatCountdownSeconds(secsUntilShift);
               this.hudStatusText = `Shift starts in ${cdStr}`;
-              document.title = flashAlt
-                ? `⏰ Shift starts in ${cdStr}`
-                : `Starts at ${this.formatDisplayTime(startShift)} | Schedulable`;
-              if (window.updateFavicon) window.updateFavicon("#f59e0b", "⏰");
+              setAlertTab("Shift soon", "#f59e0b", "🔔");
 
               const key = `warn-shift-start-${shiftStartMod}`;
               if (this.lastAlertedKey !== key) {
@@ -6558,10 +6541,7 @@
               const secsUntilOt = Math.max(0, Math.ceil(minsUntilOt * 60));
               const cdStr = this.formatCountdownSeconds(secsUntilOt);
               this.hudStatusText = `Overtime starts in ${cdStr}`;
-              document.title = flashAlt
-                ? `⚡ Overtime starts in ${cdStr}`
-                : `Starts at ${this.formatDisplayTime(rOt.start)} | Schedulable`;
-              if (window.updateFavicon) window.updateFavicon("#3b82f6", "⚡");
+              setAlertTab("Overtime soon", "#3b82f6", "⚡");
 
               const key = `warn-ot-start-${otStartMod}`;
               if (this.lastAlertedKey !== key) {
