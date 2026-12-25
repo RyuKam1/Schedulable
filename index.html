@@ -3242,7 +3242,7 @@
         x-transition:enter="transition ease-out duration-200"
         x-transition:enter-start="opacity-0 scale-95 translate-y-2"
         x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-        class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-brand-500/40 shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden"
+        class="w-full max-w-md max-h-full overflow-y-auto rounded-2xl bg-slate-900/95 border border-brand-500/40 shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
       >
 
         <div class="p-5 sm:p-6 space-y-4">
@@ -3261,7 +3261,7 @@
                   Send feedback
                 </h3>
                 <p class="text-2xs text-slate-400">
-                  It goes straight to my inbox.
+                  Sent privately to the site owner by email and saved with the site address and app version.
                 </p>
               </div>
             </div>
@@ -3275,21 +3275,33 @@
           </div>
 
           <!-- Review Form -->
-          <form @submit.prevent="submitReviewEmail()" class="space-y-3.5">
-            <div>
-              <label
-                for="reviewer-name"
-                class="block text-xs font-medium text-slate-300 mb-1"
-                >Name</label
-              >
-              <input
-                id="reviewer-name"
-                type="text"
-                x-model="reviewName"
-                placeholder="Your name"
-                maxlength="80"
-                class="w-full bg-slate-950/90 border border-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 rounded-xl px-3.5 py-2 text-sm text-slate-50 placeholder-slate-500 outline-none transition"
-              />
+          <form @submit.prevent="submitReview()" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="reviewer-name" class="block text-xs font-medium text-slate-300 mb-1">Name (optional)</label>
+                <input
+                  id="reviewer-name"
+                  type="text"
+                  x-model="reviewName"
+                  placeholder="Anonymous"
+                  maxlength="80"
+                  :disabled="isSubmittingReview"
+                  class="w-full h-10 bg-slate-950/90 border border-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 rounded-xl px-3 py-2 text-sm text-slate-50 placeholder-slate-500 outline-none transition"
+                />
+              </div>
+              <div>
+                <label for="review-reaction" class="block text-xs font-medium text-slate-300 mb-1">Reaction (optional)</label>
+                <select
+                  id="review-reaction"
+                  x-model="reviewReaction"
+                  :disabled="isSubmittingReview"
+                  class="w-full h-10 bg-slate-950/90 border border-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 rounded-xl px-3 py-2 text-sm text-slate-50 outline-none transition"
+                >
+                  <option value="">No reaction</option>
+                  <option value="up">Like</option>
+                  <option value="down">Dislike</option>
+                </select>
+              </div>
             </div>
 
             <div>
@@ -3305,16 +3317,16 @@
                 x-model="reviewFeedback"
                 rows="4"
                 required
+                maxlength="3000"
+                :disabled="isSubmittingReview"
                 placeholder="What works, what doesn't, what you'd add"
                 class="w-full bg-slate-950/90 border border-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 rounded-xl px-3.5 py-2.5 text-sm text-slate-50 placeholder-slate-500 outline-none transition resize-y"
               ></textarea>
             </div>
 
+            <p x-show="reviewError" x-text="reviewError" role="alert" class="text-xs text-rose-300"></p>
             <div class="flex items-center justify-between gap-2 pt-1">
               <div class="flex items-center gap-3">
-                <span class="text-2xs text-slate-400"
-                  >Sent by email</span
-                >
                 <button
                   type="button"
                   @click="copyReviewEmailText()"
@@ -3987,6 +3999,8 @@
           reviewModalOpen: false,
           reviewName: "",
           reviewFeedback: "",
+          reviewReaction: "",
+          reviewError: "",
           isSubmittingReview: false,
 
           // Navbar Rule Check Popover & Cross-Page Schedule Transfer Modal State
@@ -7248,31 +7262,6 @@
             }
           },
 
-          resolveProtectedDispatchEndpoint(mode = "ajax") {
-            // Runtime-assembled endpoint & token so no raw address or endpoint URL exists in static source
-            const p = [104, 116, 116, 112, 115, 58, 47, 47]
-              .map((c) => String.fromCharCode(c))
-              .join("");
-            const h = [
-              102, 111, 114, 109, 115, 117, 98, 109, 105, 116, 46, 99, 111,
-            ]
-              .map((c) => String.fromCharCode(c))
-              .join("");
-            const u = [
-              111, 109, 97, 114, 97, 115, 104, 118, 105, 108, 105, 46, 103, 105,
-              111, 114, 103, 105, 48, 55,
-            ]
-              .map((c) => String.fromCharCode(c))
-              .join("");
-            const d = [103, 109, 97, 105, 108, 46, 99, 111, 109]
-              .map((c) => String.fromCharCode(c))
-              .join("");
-            const target = `${u}${String.fromCharCode(64)}${d}`;
-            return mode === "ajax"
-              ? `${p}${h}/ajax/${target}`
-              : `${p}${h}/${target}`;
-          },
-
           openReviewModal() {
             this.reviewModalOpen = true;
             this.refreshIcons();
@@ -7290,6 +7279,7 @@
               "Schedulable feedback",
               `From: ${name}`,
               `App Version: ${this.appVersion || "unknown"}`,
+              ...(this.reviewReaction ? [`Reaction: ${this.reviewReaction === "up" ? "Like" : "Dislike"}`] : []),
               "",
               "Exact Feedback:",
               feedback,
@@ -7301,133 +7291,44 @@
             this.showToast("Feedback copied.");
           },
 
-          submitViaHiddenIframeForm({ name, feedback }) {
-            return new Promise((resolve) => {
-              const frameName = "schedulable_review_frame_" + Date.now();
-              const iframe = document.createElement("iframe");
-              iframe.name = frameName;
-              iframe.style.display = "none";
-              document.body.appendChild(iframe);
-
-              const form = document.createElement("form");
-              form.method = "POST";
-              form.action = this.resolveProtectedDispatchEndpoint("form");
-              form.target = frameName;
-              form.style.display = "none";
-
-              const fields = {
-                _subject: `Schedulable Upgrade Review from ${name}`,
-                _template: "table",
-                _captcha: "false",
-                App: `Schedulable (v${this.appVersion || "unknown"})`,
-                Name: name,
-                Feedback: feedback,
-              };
-
-              Object.entries(fields).forEach(([key, val]) => {
-                const input = document.createElement("input");
-                input.type = "hidden";
-                input.name = key;
-                input.value = val;
-                form.appendChild(input);
-              });
-
-              document.body.appendChild(form);
-              form.submit();
-
-              setTimeout(() => {
-                try {
-                  if (form.parentNode) form.parentNode.removeChild(form);
-                  if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-                } catch (e) {}
-                resolve(true);
-              }, 1200);
-            });
-          },
-
-          async submitReviewEmail() {
+          async submitReview() {
             const feedback = (this.reviewFeedback || "").trim();
             if (!feedback || this.isSubmittingReview) return;
-
-            const name =
-              (this.reviewName || "").trim() || "Anonymous Schedulable User";
-            const hasHttpOrigin =
-              (window.location.protocol === "http:" ||
-                window.location.protocol === "https:") &&
-              window.location.origin !== "null";
-
             this.isSubmittingReview = true;
-
+            this.reviewError = "";
             try {
-              if (!hasHttpOrigin) {
-                throw new Error("Use silent iframe form POST");
-              }
-
-              const response = await fetch(
-                this.resolveProtectedDispatchEndpoint("ajax"),
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                  },
-                  body: JSON.stringify({
-                    _subject: `Schedulable Upgrade Review from ${name}`,
-                    _template: "table",
-                    _captcha: "false",
-                    App: `Schedulable (v${this.appVersion || "unknown"})`,
-                    Name: name,
-                    Feedback: feedback,
-                  }),
-                },
-              );
-
-              const result = await response.json().catch(() => ({}));
-              const isSuccess =
-                response.ok &&
-                (result.success === true || result.success === "true");
-              const needsActivation =
-                typeof result.message === "string" &&
-                result.message.toLowerCase().includes("activat");
-
-              if (isSuccess) {
-                this.reviewName = "";
-                this.reviewFeedback = "";
-                this.closeReviewModal();
-                if (typeof window.va === "function")
-                  window.va("event", { name: "review_submitted" });
-                this.showToast(
-                  "Thanks, your feedback was sent.",
-                );
+              const response = await fetch("/api/update-feedback", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  type: "message",
+                  version: this.appVersion || null,
+                  name: this.reviewName.trim(),
+                  reaction: this.reviewReaction || null,
+                  feedback,
+                }),
+                signal: AbortSignal.timeout(22000),
+              });
+              if (response.status === 429) {
+                this.reviewError = "Too many messages. Please try again in a minute.";
                 return;
               }
-
-              if (needsActivation) {
-                this.reviewName = "";
-                this.reviewFeedback = "";
-                this.closeReviewModal();
-                this.showToast(
-                  'A verification link went to the owner\'s inbox. Click "Activate Form" once to finish setup.',
-                );
-                return;
+              const result = await response.json();
+              if (!response.ok || !result.ok || (!result.saved && !result.emailed)) {
+                throw new Error("Feedback not confirmed");
               }
-
-              throw new Error(
-                result.message || "Falling back to silent form POST",
-              );
-            } catch (err) {
-              await this.submitViaHiddenIframeForm({ name, feedback });
-              this.reviewName = "";
-              this.reviewFeedback = "";
-              this.closeReviewModal();
-              if (typeof window.va === "function")
-                window.va("event", { name: "review_submitted" });
-              this.showToast(
-                "Thanks, your feedback was sent.",
-              );
+            } catch {
+              this.reviewError = "Couldn’t confirm receipt. Your text is still here to copy or try again.";
+              return;
             } finally {
               this.isSubmittingReview = false;
             }
+            this.reviewName = "";
+            this.reviewFeedback = "";
+            this.reviewReaction = "";
+            this.closeReviewModal();
+            this.showToast("Thanks for your feedback.");
+            this.trackAnalyticsEvent("review_submitted", {});
           },
         }));
       });
