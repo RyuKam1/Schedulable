@@ -1,4 +1,5 @@
-# Design drafts & local scratch files (never push or deploy)
+
+/.local-feedback/
 design/
 notify-test.html
 old-check.html

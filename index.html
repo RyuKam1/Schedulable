@@ -5724,6 +5724,11 @@
 
           initNotifications() {
             if ("serviceWorker" in navigator && window.isSecureContext) {
+              navigator.serviceWorker.addEventListener("message", ({ data }) => {
+                if (data?.type === "dismiss-alert" && this.alertBanner?.key === data.alertKey) {
+                  this.dismissAlertBanner();
+                }
+              });
               navigator.serviceWorker
                 .register("/sw.js")
                 .then(() => this.closeOpenNotifications())
@@ -5934,7 +5939,7 @@
             body,
             badgeColor = "#f59e0b",
             emoji = "🔔",
-            { force = false } = {},
+            { force = false, alertKey = null } = {},
           ) {
             if (!this.notificationsEnabled && !force) return Promise.resolve(false);
             const displayTitle = emoji ? `${emoji} ${title}` : title;
@@ -5944,7 +5949,7 @@
               badge: "/icons/badge-96.png",
               tag: `schedulable-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               vibrate: [250, 100, 250],
-              data: { url: "/" },
+              data: { url: "/", alertKey },
             });
           },
 
@@ -5970,7 +5975,6 @@
             this.unlockAudioContext();
             this.playAlertChime("warning");
             const now = Date.now();
-            this.dismissedAlertKey = null;
             this.testAlertBanner = {
               key: "test-alert-" + now,
               type: "warning",
@@ -6007,7 +6011,7 @@
           },
 
           dismissAlertBanner() {
-            if (this.alertBanner) {
+            if (this.alertBanner && this.alertBanner.key !== this.testAlertBanner?.key) {
               this.dismissedAlertKey = this.alertBanner.key;
             }
             this.testAlertBanner = null;
@@ -6070,9 +6074,22 @@
               this.clockMode === "12h"
                 ? this.currentTime12Str
                 : this.currentTimeStr;
-            const setAlertTab = (status, badgeColor, icon) => {
+            const setAlertTab = (key, status, badgeColor, icon) => {
               document.title = `${status}: ${liveTimeDisplay}`;
-              window.updateFavicon?.(badgeColor, sec % 2 ? "⏰" : icon);
+              // Only break and end-of-shift alerts supply a flashing icon.
+              if (icon && this.notificationsEnabled && this.dismissedAlertKey !== key) {
+                window.updateFavicon?.(badgeColor, sec % 2 ? "⏰" : icon);
+              } else if (this.activeBreakNow) {
+                window.updateFavicon?.(badgeColor, icon);
+              } else {
+                setClockFavicon();
+              }
+            };
+            const setClockFavicon = () => {
+              const color = this.isShiftActive
+                ? "#6366f1"
+                : this.isOvertimeActive ? "#3b82f6" : null;
+              window.updateFavicon?.(color, "⏰");
             };
 
             const normalizedBreaks = [...this.breaks]
@@ -6154,9 +6171,8 @@
                 const remStr = this.formatCountdownSeconds(remSec);
                 this.activeBreakNow = true;
                 this.hudStatusText = `On break, ${remStr} left`;
-                setAlertTab("On break", "#10b981", "☕");
-
                 const key = `active-${this.shiftType}-${activeBrk.id}-${activeBrk.normStart}`;
+                setAlertTab(key, "On break", "#10b981", "☕");
                 if (this.lastAlertedKey !== key) {
                   this.lastAlertedKey = key;
                   if (this.notificationsEnabled) {
@@ -6166,6 +6182,7 @@
                       `${this.formatDisplayTime(activeBrk.normStart)} – ${this.formatDisplayTime(activeBrk.normEnd)} (${activeBrk.duration}m)\nStep away and rest.`,
                       "#10b981",
                       "☕",
+                      { alertKey: key },
                     );
                   }
                 }
@@ -6200,9 +6217,8 @@
                 const remStr = this.formatCountdownSeconds(remSec);
                 this.activeBreakNow = true;
                 this.hudStatusText = `On overtime break, ${remStr} left`;
-                setAlertTab("Overtime break", "#a855f7", "☕");
-
                 const key = `active-ot-${activeOtBrk.id}-${activeOtBrk.normStart}`;
+                setAlertTab(key, "Overtime break", "#a855f7", "☕");
                 if (this.lastAlertedKey !== key) {
                   this.lastAlertedKey = key;
                   if (this.notificationsEnabled) {
@@ -6212,6 +6228,7 @@
                       `${this.formatDisplayTime(activeOtBrk.normStart)} – ${this.formatDisplayTime(activeOtBrk.normEnd)} (${activeOtBrk.duration}m)\nStep away and rest.`,
                       "#a855f7",
                       "☕",
+                      { alertKey: key },
                     );
                   }
                 }
@@ -6252,9 +6269,8 @@
                   const cdStr = this.formatCountdownSeconds(secsUntil);
                   const isOneMin = minsUntil <= 1;
                   this.hudStatusText = `${nextBrk.label}: ${cdStr}`;
-                  setAlertTab("Break soon", "#f59e0b", "🔔");
-
                   const key = `${isOneMin ? "warn1m" : "warn"}-${this.shiftType}-${nextBrk.id}-${nextBrk.normStart}`;
+                  setAlertTab(key, "Break soon", "#f59e0b", "🔔");
                   if (this.lastAlertedKey !== key) {
                     this.lastAlertedKey = key;
                     if (this.notificationsEnabled) {
@@ -6266,6 +6282,7 @@
                         `${this.formatDisplayTime(nextBrk.normStart)} – ${this.formatDisplayTime(nextBrk.normEnd)} (${nextBrk.duration}m)\n${isOneMin ? "Step away in 1 minute." : "Wrap up what you're doing."}`,
                         "#f59e0b",
                         "🔔",
+                        { alertKey: key },
                       );
                     }
                   }
@@ -6286,8 +6303,7 @@
                 } else {
                   this.hudStatusText = `Next break in ${this.formatMinutes(Math.ceil(minsUntil))}`;
                   document.title = `Shift: ${liveTimeDisplay}`;
-                  if (window.updateFavicon)
-                    window.updateFavicon("#6366f1", "⏰");
+                  setClockFavicon();
                   applyTestBannerFallback();
                 }
                 return;
@@ -6303,9 +6319,8 @@
                 );
                 const cdStr = this.formatCountdownSeconds(secsUntil);
                 this.hudStatusText = `${nextOtBrkDuringShift.label}: ${cdStr}`;
-                setAlertTab("Overtime break soon", "#a855f7", "🔔");
-
                 const key = `warn-ot-${nextOtBrkDuringShift.id}-${nextOtBrkDuringShift.normStart}`;
+                setAlertTab(key, "Overtime break soon", "#a855f7", "🔔");
                 if (this.lastAlertedKey !== key) {
                   this.lastAlertedKey = key;
                   if (this.notificationsEnabled) {
@@ -6315,6 +6330,7 @@
                       `${nextOtBrkDuringShift.label} starts at ${this.formatDisplayTime(nextOtBrkDuringShift.normStart)}.`,
                       "#a855f7",
                       "🔔",
+                      { alertKey: key },
                     );
                   }
                 }
@@ -6343,13 +6359,13 @@
                 this.hudStatusText = otFollowsImmediately
                   ? `Overtime in ${cdStr}`
                   : `Shift ends in ${cdStr}`;
+                const key = `warn-shift-end-${endShift}-${otFollowsImmediately ? "ot" : "end"}`;
                 setAlertTab(
+                  key,
                   otFollowsImmediately ? "Overtime soon" : "Shift ending",
                   "#f59e0b",
                   "🏁",
                 );
-
-                const key = `warn-shift-end-${endShift}-${otFollowsImmediately ? "ot" : "end"}`;
                 if (this.lastAlertedKey !== key) {
                   this.lastAlertedKey = key;
                   if (this.notificationsEnabled) {
@@ -6363,6 +6379,7 @@
                         : `${this.formatDisplayTime(startShift)} – ${this.formatDisplayTime(endShift)}\nPrepare to wrap up.`,
                       otFollowsImmediately ? "#3b82f6" : "#f59e0b",
                       otFollowsImmediately ? "⚡" : "🏁",
+                      { alertKey: key },
                     );
                   }
                 }
@@ -6386,7 +6403,7 @@
               } else {
                 this.hudStatusText = `Shift ends in ${this.formatMinutes(Math.ceil(minsToEnd))}`;
                 document.title = `Shift: ${liveTimeDisplay}`;
-                if (window.updateFavicon) window.updateFavicon("#6366f1", "⏰");
+                setClockFavicon();
                 applyTestBannerFallback();
               }
               return;
@@ -6404,9 +6421,8 @@
                   const cdStr = this.formatCountdownSeconds(secsUntil);
                   const isOneMin = minsUntil <= 1;
                   this.hudStatusText = `${nextOtBrk.label}: ${cdStr}`;
-                  setAlertTab("Overtime break soon", "#a855f7", "🔔");
-
                   const key = `${isOneMin ? "warn1m" : "warn"}-ot-${nextOtBrk.id}-${nextOtBrk.normStart}`;
+                  setAlertTab(key, "Overtime break soon", "#a855f7", "🔔");
                   if (this.lastAlertedKey !== key) {
                     this.lastAlertedKey = key;
                     if (this.notificationsEnabled) {
@@ -6418,6 +6434,7 @@
                         `${this.formatDisplayTime(nextOtBrk.normStart)} – ${this.formatDisplayTime(nextOtBrk.normEnd)} (${nextOtBrk.duration}m)\n${isOneMin ? "Step away in 1 minute." : "Wrap up what you're doing."}`,
                         "#a855f7",
                         "🔔",
+                        { alertKey: key },
                       );
                     }
                   }
@@ -6438,8 +6455,7 @@
                 } else {
                   this.hudStatusText = `Overtime break in ${this.formatMinutes(Math.ceil(minsUntil))}`;
                   document.title = `Overtime: ${liveTimeDisplay}`;
-                  if (window.updateFavicon)
-                    window.updateFavicon("#3b82f6", "⏰");
+                  setClockFavicon();
                   applyTestBannerFallback();
                 }
                 return;
@@ -6450,9 +6466,8 @@
               if (minsToOtEnd <= 5) {
                 const cdStr = this.formatCountdownSeconds(secsToOtEnd);
                 this.hudStatusText = `Overtime ends in ${cdStr}`;
-                setAlertTab("Overtime ending", "#3b82f6", "🏁");
-
                 const key = `warn-ot-end-${rOt.end}`;
+                setAlertTab(key, "Overtime ending");
                 if (this.lastAlertedKey !== key) {
                   this.lastAlertedKey = key;
                   if (this.notificationsEnabled) {
@@ -6482,7 +6497,7 @@
               } else {
                 this.hudStatusText = `Overtime ends in ${this.formatMinutes(Math.ceil(minsToOtEnd))}`;
                 document.title = `Overtime: ${liveTimeDisplay}`;
-                if (window.updateFavicon) window.updateFavicon("#3b82f6", "⏰");
+                setClockFavicon();
                 applyTestBannerFallback();
               }
               return;
@@ -6508,9 +6523,8 @@
               );
               const cdStr = this.formatCountdownSeconds(secsUntilShift);
               this.hudStatusText = `Shift starts in ${cdStr}`;
-              setAlertTab("Shift soon", "#f59e0b", "🔔");
-
               const key = `warn-shift-start-${shiftStartMod}`;
+              setAlertTab(key, "Shift soon");
               if (this.lastAlertedKey !== key) {
                 this.lastAlertedKey = key;
                 if (this.notificationsEnabled) {
@@ -6541,9 +6555,8 @@
               const secsUntilOt = Math.max(0, Math.ceil(minsUntilOt * 60));
               const cdStr = this.formatCountdownSeconds(secsUntilOt);
               this.hudStatusText = `Overtime starts in ${cdStr}`;
-              setAlertTab("Overtime soon", "#3b82f6", "⚡");
-
               const key = `warn-ot-start-${otStartMod}`;
+              setAlertTab(key, "Overtime soon");
               if (this.lastAlertedKey !== key) {
                 this.lastAlertedKey = key;
                 if (this.notificationsEnabled) {
@@ -6570,7 +6583,7 @@
             } else {
               this.hudStatusText = "Chilling";
               document.title = `Schedulable | ${liveTimeDisplay}`;
-              if (window.updateFavicon) window.updateFavicon(null, "⏰");
+              setClockFavicon();
               applyTestBannerFallback();
             }
           },

@@ -9,7 +9,18 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  if (event.action === "dismiss") return;
+  if (event.action === "dismiss") {
+    const alertKey = event.notification.data?.alertKey;
+    if (!alertKey) return;
+    event.waitUntil(
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+        for (const client of windows) {
+          client.postMessage({ type: "dismiss-alert", alertKey });
+        }
+      }),
+    );
+    return;
+  }
   const target = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {

@@ -1,4 +1,5 @@
 # Never deploy design drafts, docs, or local scratch files to production
+.local-feedback/
 design/
 *.md
 notify-test.html
